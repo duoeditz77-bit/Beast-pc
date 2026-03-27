@@ -1,0 +1,59 @@
+name: Windows RDP Instance
+
+on:
+  workflow_dispatch:
+    inputs:
+      timer_duration:
+        description: 'Session duration in minutes'
+        required: true
+        default: '360'
+
+jobs:
+  windows-session:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - name: Enable RDP Access
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -name "fDenyTSConnections" -value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -name "UserAuthentication" -value 1
+          Write-Output "RDP Enabled"
+      
+      - name: Set User Password
+        run: |
+          net user runneradmin WindowsRDP@123
+          Write-Output "Password set for runneradmin"
+      
+      - name: Install Chocolatey
+        run: |
+          Set-ExecutionPolicy Bypass -Scope Process -Force
+          [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
+          iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+      
+      - name: Install Tools
+        run: |
+          choco install googlechrome 7zip notepadplusplus -y
+          Write-Output "Basic tools installed"
+      
+      - name: Get Public IP
+        run: |
+          $ip = (Invoke-WebRequest -Uri "https://api.ipify.org").Content
+          Write-Output "Public IP: $ip"
+          Write-Output "Username: runneradmin"
+          Write-Output "Password: WindowsRDP@123"
+      
+      - name: Keep Session Alive
+        run: |
+          $duration = ${{ github.event.inputs.timer_duration }}
+          $end = (Get-Date).AddMinutes($duration)
+          Write-Output "Session will run until $end"
+          while ((Get-Date) -lt $end) {
+            Write-Output "Session active - $(Get-Date)"
+            Start-Sleep -Seconds 300
+          }
+          Write-Output "Session timer expired"
